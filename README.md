@@ -1,16 +1,26 @@
-# TaskForge
+# TaskForge 2.0
 
-**Repository-aware feature task compiler for AI coding evaluation.** Innodata AI Hackathon, Coding Task Factory track.
+Repository-aware coding evaluation factory for the Innodata AI Hackathon.
 
 [![Validation](https://github.com/Akash-gosain07/TaskForge/actions/workflows/validate.yml/badge.svg)](https://github.com/Akash-gosain07/TaskForge/actions/workflows/validate.yml)
 
-## Design
+## Reproducibility before claims
 
-Pinned Click 8.3.1 baseline: [1d038f270701498433cb432f54db89f95f07a845](https://github.com/pallets/click/commit/1d038f270701498433cb432f54db89f95f07a845). Upstream license BSD-3-Clause.
+Pinned Click 8.3.1 baseline: [1d038f270701498433cb432f54db89f95f07a845](https://github.com/pallets/click/commit/1d038f270701498433cb432f54db89f95f07a845), BSD-3-Clause. TaskForge 1.0 passed two GitHub-hosted validation runs: [run 1](https://github.com/Akash-gosain07/TaskForge/actions/runs/47134779975) and [run 2](https://github.com/Akash-gosain07/TaskForge/actions/runs/47154916509). Their artifacts validate the original five parameter types, not the redesigned 2.0 catalog. Check current Actions for 2.0 results.
 
-A deterministic compiler analyzes the ParamType extension point, collects the complete baseline regression suite, and synthesizes five behavioral contracts: delimited values, unique assignments, duration normalization, scoped identifiers, and closed intervals. Each generates instructions, a reference patch, CLI and direct conversion tests, regression manifests, and a Harbor environment. A separate verifier rejects changes outside Click source and checks the regression collection before scoring feature tests.
+## Five distinct behavioral families
 
-## Quick start (Linux / WSL2, Docker running)
+| Task | Native extension point | Requirement |
+|---|---|---|
+| option-budget | Command | Limit distinct explicitly supplied options |
+| namespaced-group | Group | Namespace aliases with exact-name precedence |
+| context-scope | Context | Transactional metadata overlays, even on exceptions |
+| option-dependency | Command | Explicit option dependencies, including transitive checks |
+| delimited | ParamType | Strict delimited input parsing |
+
+The deterministic catalog uses seeded contract parameters, AST-based extension-point discovery, black-box CLI scenarios, reference patches and deliberate semantic mutations. It is a bounded reusable compiler, not an autonomous general-purpose feature inventor. New modules are checked against baseline symbols; semantic novelty against every upstream revision is not guaranteed.
+
+## Run locally (Linux / WSL2 with Docker)
 
 ```bash
 python -m venv .venv
@@ -23,14 +33,17 @@ python -m unittest discover -s factory_tests -v
 python factory.py generate --repo ../click-baseline --out tasks --seed 42
 python smoke.py
 python factory.py validate --out tasks --evidence harbor_evidence
+python report.py
 ```
 
-For inspection without a clone: `python factory.py preview --out preview`. Preview packages intentionally cannot pass official validation without regression manifests.
+Open report/index.html in a browser. GitHub Actions uploads the dashboard, JSON metrics, checksums, all generated packages and raw logs as taskforge-evidence. Download the artifact from a completed run. No service or credentials are needed to open the dashboard.
 
-## Evidence and limitations
+For a preview only: `python factory.py preview --out preview`. This cannot be used as validated submission evidence.
 
-GitHub Actions runs baseline tests, generation, mutation testing and ten Harbor trials. Download the taskforge-evidence artifact from the Actions run. NOP must score 0, oracle 1, and both must show passing regressions. No scores are claimed until actual runs complete. Semantic novelty beyond the extension module check requires upstream review. This is a bounded deterministic strategy, not a general autonomous LLM feature author. ChatGPT assisted implementation; no runtime model keys are required.
+## Quality gates
 
-## Demo
+A clean pinned baseline is required; baseline pytest must pass. Every task is built in a separate Docker environment with only repository source editable. The verifier checks baseline HEAD, changed paths and regression collection before grading feature tests. A regression failure scores zero. NOP must score 0 and oracle 1 with healthy regressions; ten accepted trials are required. The independent mutation harness requires the missing feature and each deliberately broken solution to fail. Compilation tests exercise 100 deterministic seeds.
 
-Show the baseline hash, generate with seed 42, inspect five packages, show raw mutation logs and Harbor evidence, then regenerate with a different seed to demonstrate variation.
+## Technical design and demonstration
+
+See [design notes](docs/DESIGN.md) and [demo walkthrough](docs/DEMO.md). ChatGPT assisted development; the generation runtime is deterministic Python, with no external model calls or API keys. The verifier is not a hardened security sandbox against malicious agents; it protects ordinary regression integrity.

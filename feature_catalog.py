@@ -161,7 +161,7 @@ result=CliRunner().invoke(cli,args)
         (("x.strip()","x"),("if not all(parts):","if False:")))
 def test_source(c):
     import textwrap
-    return f"""import click
+    code=f"""import click
 import pytest
 from click.testing import CliRunner
 CASES={c.scenarios!r}
@@ -173,3 +173,6 @@ def test_behavior(args,exit_code,output):
     assert output in result.output
     if exit_code==2: assert 'Error:' in result.output
 """
+    if c.slug=='delimited':
+        code += '\ndef test_non_string():\n    from click.feature_types import DelimitedValues\n    with pytest.raises(click.BadParameter): DelimitedValues().convert(123,None,None)\n'
+    return code

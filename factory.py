@@ -11,61 +11,9 @@ def run(args,cwd=None,check=True):
 def write(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(data,encoding="utf-8")
-def legacy_contracts(seed):
-    r=random.Random(seed)
-    sep=r.choice([",",";","|"]); n=r.choice([3,4,5]); prefix=r.choice(["app","svc","job"])
-    lo,hi=r.choice([(1,9),(2,8),(3,12)])
-    s,b=r.choice([("s","m"),("m","h")])
-    yield ("delimited","DelimitedValues",f"Split on {sep!r}, trim fields, reject empty fields, return tuple.",
-        f"parts=tuple(x.strip() for x in value.split({sep!r}))\nif not all(parts): self.fail('empty field',param,ctx)\nreturn parts",
-        [(f"a{sep} b",("a","b")),("one",("one",)),(f" x {sep} y ",("x","y")),(f"a{sep}",None),(f"{sep}a",None),("",None)],("x.strip()","x"))
-    yield ("mapping","UniqueAssignments","Parse comma-separated key=value pairs into a dict; trim both sides, reject missing equals, empty keys or values and duplicate keys; split on first equals.",
-        "result={}\nfor item in value.split(','):\n    key,sep,val=item.partition('=')\n    key,val=key.strip(),val.strip()\n    if not sep or not key or not val or key in result: self.fail('invalid assignment',param,ctx)\n    result[key]=val\nreturn result",
-        [("a=1,b=2",{"a":"1","b":"2"}),(" a = x=y ",{"a":"x=y"}),("x=0",{"x":"0"}),("a=1,a=2",None),("a",None),("=b",None),("a=",None)],(" or key in result",""))
-    yield ("duration","UnitDuration",f"Accept ASCII nonnegative integers immediately followed by {s!r} or {b!r}; return integer in {s} units, one {b} equals 60 {s}; reject other input.",
-        f"m=re.fullmatch(r'([0-9]+)({s}|{b})',value)\nif not m: self.fail('invalid duration',param,ctx)\nreturn int(m[1])*(60 if m[2]=={b!r} else 1)",
-        [(f"2{b}",120),(f"0{s}",0),(f"12{s}",12),(f"-1{s}",None),(f"1.5{b}",None),("12",None),(f"2{b} ",None)],("60 if","1 if"))
-    yield ("identifier","ScopedIdentifier",f"Accept literal {prefix!r} followed by hyphen and 1 to {n} lowercase ASCII letters; return unchanged string.",
-        f"if not re.fullmatch(r'{prefix}-[a-z]{{1,{n}}}',value): self.fail('invalid identifier',param,ctx)\nreturn value",
-        [(f"{prefix}-a",f"{prefix}-a"),(prefix+"-"+"x"*n,prefix+"-"+"x"*n),(prefix+"-"+"x"*(n+1),None),(prefix+"-A",None),("other-a",None),(prefix+"-",None)],(f"{{1,{n}}}","+"))
-    yield ("interval","ClosedInterval",f"Accept two ASCII nonnegative integers separated by colon, return (start,end), require {lo} <= start <= end <= {hi}. Reject malformed or out-of-range inputs.",
-        f"m=re.fullmatch(r'([0-9]+):([0-9]+)',value)\nif not m: self.fail('invalid interval',param,ctx)\nstart,end=map(int,m.groups())\nif not {lo}<=start<=end<={hi}: self.fail('outside bounds',param,ctx)\nreturn start,end",
-        [(f"{lo}:{hi}",(lo,hi)),(f"{lo}:{lo}",(lo,lo)),(f"{hi}:{hi}",(hi,hi)),(f"{hi}:{lo}",None),(f"{lo-1}:{hi}",None),(f"{lo}:{hi+1}",None),("a:b",None)],("start<=end","start>=end"))
-def source(c):
-    slug,name,rule,body,cases,mutation=c
-    return "import re\nfrom .types import ParamType\n\nclass "+name+"(ParamType):\n    name = "+repr(slug)+"\n    def convert(self,value,param,ctx):\n        if not isinstance(value,str): self.fail('expected string',param,ctx)\n"+textwrap.indent(body,"        ")+"\n"
 def patch(code, module="feature_types"):
     lines=code.splitlines()
     return f"diff --git a/src/click/{module}.py b/src/click/{module}.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/click/{module}.py\n@@ -0,0 +1,{len(lines)} @@\n"+"".join("+"+x+"\n" for x in lines)
-def tests(c):
-    _,name,_,_,cases,_=c
-    return f"""import click
-import pytest
-from click.testing import CliRunner
-CASES={cases!r}
-@pytest.mark.parametrize('raw,expected',CASES,ids=[f'case-{{i:02d}}' for i in range(len(CASES))])
-def test_conversion(raw,expected):
-    from click.feature_types import {name}
-    if expected is None:
-        with pytest.raises(click.BadParameter): {name}().convert(raw,None,None)
-    else: assert {name}().convert(raw,None,None)==expected
-@pytest.mark.parametrize('raw,expected',CASES,ids=[f'case-{{i:02d}}' for i in range(len(CASES))])
-def test_cli(raw,expected):
-    from click.feature_types import {name}
-    @click.command()
-    @click.option('--value',type={name}(),required=True)
-    def cli(value): click.echo(repr(value))
-    result=CliRunner().invoke(cli,['--value',raw])
-    if expected is None:
-        assert result.exit_code==2
-        assert 'Invalid value' in result.output
-    else:
-        assert result.exit_code==0, result.output
-        assert result.output.strip()==repr(expected)
-def test_non_string():
-    from click.feature_types import {name}
-    with pytest.raises(click.BadParameter): {name}().convert(123,None,None)
-"""
 VERIFIER="""import json, pathlib, subprocess, sys
 root=pathlib.Path('/app'); logs=pathlib.Path('/logs/verifier'); logs.mkdir(parents=True,exist_ok=True)
 reward=logs/'reward.txt'
@@ -130,6 +78,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
     write(d/'solution/solve.sh',"#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply --check /solution/reference.patch\ngit apply /solution/reference.patch\n")
     write(d/'tests/test_feature.py',test_source(c))
     ids=[f"test_feature.py::test_behavior[case-{i:02d}]" for i in range(len(c.scenarios))]
+    if c.slug=='delimited': ids.append('test_feature.py::test_non_string')
     write(d/'tests/fail_to_pass.json',json.dumps(ids,indent=2))
     write(d/'tests/pass_to_pass.json',json.dumps(nodes,indent=2))
     write(d/'tests/verify.py',VERIFIER)

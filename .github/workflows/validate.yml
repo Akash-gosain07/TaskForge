@@ -37,6 +37,9 @@ jobs:
         run: python smoke.py
       - name: Harbor validation
         run: python factory.py validate --out tasks --evidence harbor_evidence
+      - name: Render evidence dashboard
+        if: always()
+        run: python report.py
       - name: Evidence
         if: always()
         uses: actions/upload-artifact@v6
@@ -46,4 +49,5 @@ jobs:
             tasks/
             local_evidence/
             harbor_evidence/
+            report/
           if-no-files-found: warn
