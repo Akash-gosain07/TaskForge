@@ -29,7 +29,7 @@ class BudgetCommand(click.Command):
         if count>{limit}: raise click.UsageError("option budget exceeded",ctx)
         return super().invoke(ctx)
 """,
-        ((["--a","1","--b","2"],0,"called"), (["--a","1","--a","2"],0,"called"), ([],0,"called"), (["--help"],0,"Usage:"), (["--a","1","--b","2","--c","3","--d","4","--e","5"],2,"option budget exceeded"), (["--a","1"]*5,0,"called"), (["--a","1","--b","2","--c","3"],0 if limit>=3 else 2,"called" if limit>=3 else "option budget exceeded"), (["--a","1","--b","2","--c","3","--d","4"],0 if limit>=4 else 2,"called" if limit>=4 else "option budget exceeded")),
+        ((["--a","1","--b","2"],0,"called"), (["--a","1","--a","2"],0,"called"), ([],0,"called"), (["--help"],0,"Usage:"), (["positional"],0,"called"), (["--a","1","--b","2","positional"],0,"called"), (["--a","1","--b","2","--c","3","--d","4","--e","5"],2,"option budget exceeded"), (["--a","1"]*5,0,"called"), (["--a","1","--b","2","--c","3"],0 if limit>=3 else 2,"called" if limit>=3 else "option budget exceeded"), (["--a","1","--b","2","--c","3","--d","4"],0 if limit>=4 else 2,"called" if limit>=4 else "option budget exceeded")),
         """@click.command(cls=API)
 @click.option('--a',default='x')
 @click.option('--b',envvar='TF_B')
@@ -172,6 +172,9 @@ def test_behavior(args,exit_code,output):
     assert result.exit_code==exit_code, (result.output,result.exception)
     assert output in result.output
     if exit_code==2: assert 'Error:' in result.output
+    if exit_code==2 and {c.slug!r} in ('option-budget','option-dependency'): assert 'called' not in result.output.splitlines() and 'ok' not in result.output.splitlines()
+    if {c.slug!r}=='namespaced-group' and args==['--help']:
+        assert not any(line.strip().split()[:1]==[{c.scenarios[1][0][0]!r}] for line in result.output.splitlines())
 """
     if c.slug=='delimited':
         code += '\ndef test_non_string():\n    from click.feature_types import DelimitedValues\n    with pytest.raises(click.BadParameter): DelimitedValues().convert(123,None,None)\n'

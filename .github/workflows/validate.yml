@@ -34,7 +34,10 @@ jobs:
       - name: Generate verified packages
         run: python factory.py generate --repo "$RUNNER_TEMP/click-baseline" --out tasks --seed 42
       - name: Mutation testing
-        run: python smoke.py
+        run: |
+          python smoke.py --seed 42
+          python smoke.py --seed 7 --out alternate_seed_evidence
+          python smoke.py --seed 99 --out third_seed_evidence
       - name: Harbor validation
         run: python factory.py validate --out tasks --evidence harbor_evidence
       - name: Render evidence dashboard
@@ -50,4 +53,7 @@ jobs:
             local_evidence/
             harbor_evidence/
             report/
+            alternate_seed_evidence/
+            third_seed_evidence/
+          retention-days: 90
           if-no-files-found: warn

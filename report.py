@@ -15,16 +15,16 @@ def main():
         nodes=load(d/'tests/fail_to_pass.json',[])
         x=mutations.get(d.name,{})
         codes=x.get('exit_codes',{})
-        detected=sum(v==1 for k,v in codes.items() if k.startswith('mutant'))
+        detected=sum(v==1 and bool(x.get('details',{}).get(k,{}).get('failures')) and not x.get('details',{}).get(k,{}).get('errors') for k,v in codes.items() if k.startswith('mutant'))
         total=sum(k.startswith('mutant') for k in codes)
         data.append(dict(task=d.name,checks=len(nodes),nop=lookup.get((d.name,'nop')),oracle=lookup.get((d.name,'oracle')),mutants_detected=detected,mutants_total=total))
-    accepted=sum(x.get('accepted') is True for x in rows)
+    accepted=sum(x.get('accepted') is True for x in lookup.values() if x.get('task') in {d.name for d in dirs} and x.get('agent') in ('nop','oracle'))
     summary=dict(base_commit=m.get('base_commit'),seed=m.get('seed'),regression_count=m.get('regression_count'),accepted_trials=accepted,expected_trials=10,tasks=data)
     (out/'summary.json').write_text(json.dumps(summary,indent=2))
     def e(v):return html.escape(str(v))
     def trial(v):return 'Not available' if not v else e(v.get('rewards'))+(' / PASS' if v.get('accepted') else ' / FAIL')
     body=''.join(f"<tr><td>{e(x['task'])}</td><td>{x['checks']}</td><td>{trial(x['nop'])}</td><td>{trial(x['oracle'])}</td><td>{x['mutants_detected']}/{x['mutants_total']}</td></tr>" for x in data)
-    status='VALIDATED' if accepted==10 and len(rows)==10 else 'INCOMPLETE / FAILED'
+    status='VALIDATED' if accepted==10 and len(rows)==10 and len(dirs)==5 and all(x['mutants_total']>0 and x['mutants_detected']==x['mutants_total'] for x in data) else 'INCOMPLETE / FAILED'
     cards=''.join(f'<article><small>{e(k)}</small><strong>{e(v)}</strong></article>' for k,v in [('Task packages',len(dirs)),('Accepted Harbor trials',f'{accepted}/10'),('Regression nodes',m.get('regression_count','Unavailable')),('Feature checks',sum(x['checks'] for x in data))])
     doc=f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TaskForge | Evidence</title><style>
 :root{{color-scheme:dark;font:16px system-ui;background:#0b1220;color:#e7edf6}}body{{max-width:1120px;margin:auto;padding:40px 24px}}h1{{font-size:44px;letter-spacing:-2px;margin:15px 0}}small,p{{color:#a9b9ce}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:30px 0}}article,section{{background:#142035;border:1px solid #314158;border-radius:14px;padding:22px}}strong{{display:block;font-size:32px;margin-top:8px}}table{{border-collapse:collapse;width:100%;text-align:left}}td,th{{padding:14px;border-bottom:1px solid #314158}}.scroll{{overflow-x:auto}}a{{color:#8ed9cb}}code{{overflow-wrap:anywhere}}input{{padding:10px;background:#0b1220;color:white;border:1px solid #52627a;border-radius:6px}}</style>

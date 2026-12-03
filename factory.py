@@ -1,5 +1,5 @@
 """TaskForge: deterministic Click feature contract compiler."""
-import argparse, ast, json, os, random, re, subprocess, sys, textwrap
+import argparse, ast, hashlib, json, os, re, subprocess, sys, tomllib
 from pathlib import Path
 from feature_catalog import catalog as contracts, test_source
 BASE="1d038f270701498433cb432f54db89f95f07a845"
@@ -84,6 +84,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
     write(d/'tests/verify.py',VERIFIER)
     write(d/'tests/test.sh',"#!/bin/bash\nset -euo pipefail\npython /tests/verify.py\n")
     for f in (d/'solution/solve.sh',d/'tests/test.sh'): f.chmod(0o755)
+def fingerprints(directory):
+    return {str(p.relative_to(directory)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(directory.rglob('*')) if p.is_file() and p.name!='manifest.json'}
 def generate(repo,out,seed):
     repo=repo.resolve(); out=out.resolve()
     if repo==out or repo in out.parents: raise RuntimeError("Output must be outside baseline")
@@ -105,9 +107,19 @@ def generate(repo,out,seed):
     write(out/'baseline.log',baseline.stdout)
     write(out/'repository_index.json',json.dumps(anchors,indent=2))
     for c in contracts(seed): package(out,c,nodes)
-    write(out/'manifest.json',json.dumps(dict(base_commit=BASE,seed=seed,regression_count=len(nodes),status="Harbor validation pending"),indent=2))
+    write(out/'manifest.json',json.dumps(dict(base_commit=BASE,seed=seed,regression_count=len(nodes),status="Harbor validation pending",files=fingerprints(out)),indent=2))
 def validate(out,evidence):
     if not (out/'manifest.json').exists(): raise RuntimeError("Preview not eligible")
+    manifest=json.loads((out/'manifest.json').read_text())
+    if manifest.get('base_commit')!=BASE or manifest.get('files')!=fingerprints(out): raise RuntimeError("Task integrity mismatch")
+    expected_tasks={c.slug for c in contracts(manifest['seed'])}
+    if {d.name for d in out.iterdir() if (d/'task.toml').exists()}!=expected_tasks: raise RuntimeError("Task catalog mismatch")
+    for name in expected_tasks:
+        d=out/name
+        meta=tomllib.loads((d/'task.toml').read_text())['metadata']
+        if meta['base_commit']!=BASE: raise RuntimeError("Invalid task baseline")
+        ids=json.loads((d/'tests/fail_to_pass.json').read_text())
+        if not ids or len(set(ids))!=len(ids): raise RuntimeError("Invalid feature manifest")
     if not re.search(r'\b0\.25\.\d+\b',run(['harbor','--version']).stdout): raise RuntimeError("Harbor 0.25.x required")
     run(['docker','info']); evidence.mkdir(parents=True,exist_ok=False)
     rows=[]
@@ -120,7 +132,10 @@ def validate(out,evidence):
             rewards=[float(f.read_text()) for f in target.rglob('reward.txt')]
             regressions=list(target.rglob('regression.log'))
             healthy=bool(regressions) and all(re.search(r'\b\d+ passed\b',f.read_text()) and not re.search(r'\b\d+ (failed|errors?)\b',f.read_text()) for f in regressions)
-            rows.append(dict(task=d.name,agent=agent,rewards=rewards,regression_healthy=healthy,exit_code=p.returncode,accepted=p.returncode==0 and rewards==[0.0 if agent=='nop' else 1.0] and healthy))
+            feature_logs=list(target.rglob('feature-*.log'))
+            count=len(json.loads((d/'tests/fail_to_pass.json').read_text()))
+            feature_ok=len(feature_logs)==count and all(re.search(r'\b1 '+('failed' if agent=='nop' else 'passed')+r'\b',x.read_text()) for x in feature_logs)
+            rows.append(dict(task=d.name,agent=agent,rewards=rewards,regression_healthy=healthy,feature_log_count=len(feature_logs),feature_logs_healthy=feature_ok,exit_code=p.returncode,accepted=p.returncode==0 and rewards==[0.0 if agent=='nop' else 1.0] and healthy and feature_ok))
             write(evidence/'summary.json',json.dumps(rows,indent=2))
     if len(rows)!=10 or not all(x['accepted'] for x in rows): raise RuntimeError("Validation failed or incomplete")
 def main():

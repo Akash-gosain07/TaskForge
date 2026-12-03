@@ -1,4 +1,4 @@
-# TaskForge 2.0
+# TaskForge 2.1
 
 Repository-aware coding evaluation factory for the Innodata AI Hackathon.
 
@@ -6,7 +6,7 @@ Repository-aware coding evaluation factory for the Innodata AI Hackathon.
 
 ## Reproducibility before claims
 
-Pinned Click 8.3.1 baseline: [1d038f270701498433cb432f54db89f95f07a845](https://github.com/pallets/click/commit/1d038f270701498433cb432f54db89f95f07a845), BSD-3-Clause. TaskForge 1.0 passed two GitHub-hosted validation runs: [run 1](https://github.com/Akash-gosain07/TaskForge/actions/runs/47134779975) and [run 2](https://github.com/Akash-gosain07/TaskForge/actions/runs/47154916509). Their artifacts validate the original five parameter types, not the redesigned 2.0 catalog. Check current Actions for 2.0 results.
+Pinned Click 8.3.1 baseline: [1d038f270701498433cb432f54db89f95f07a845](https://github.com/pallets/click/commit/1d038f270701498433cb432f54db89f95f07a845), BSD-3-Clause. TaskForge 1.0 passed two GitHub-hosted validation runs: [run 1](https://github.com/Akash-gosain07/TaskForge/actions/runs/47134779975) and [run 2](https://github.com/Akash-gosain07/TaskForge/actions/runs/47154916509). Their artifacts validate the original five parameter types, not the redesigned 2.0 catalog. TaskForge 2.0 also passed its [complete validation workflow](https://github.com/Akash-gosain07/TaskForge/actions/runs/47156722185). Version 2.1 adds evidence integrity, per-test log validation and multi-seed mutation checks; consult the latest run for its results.
 
 ## Five distinct behavioral families
 
@@ -31,7 +31,7 @@ git -C ../click-baseline checkout --detach 1d038f270701498433cb432f54db89f95f07a
 pip install --no-build-isolation -e ../click-baseline
 python -m unittest discover -s factory_tests -v
 python factory.py generate --repo ../click-baseline --out tasks --seed 42
-python smoke.py
+python smoke.py --seed 42
 python factory.py validate --out tasks --evidence harbor_evidence
 python report.py
 ```
@@ -42,7 +42,7 @@ For a preview only: `python factory.py preview --out preview`. This cannot be us
 
 ## Quality gates
 
-A clean pinned baseline is required; baseline pytest must pass. Every task is built in a separate Docker environment with only repository source editable. The verifier checks baseline HEAD, changed paths and regression collection before grading feature tests. A regression failure scores zero. NOP must score 0 and oracle 1 with healthy regressions; ten accepted trials are required. The independent mutation harness requires the missing feature and each deliberately broken solution to fail. Compilation tests exercise 100 deterministic seeds.
+A clean pinned baseline is required; baseline pytest must pass. Every task is built in a separate Docker environment with only repository source editable. The verifier checks baseline HEAD, changed paths and regression collection before grading feature tests. A regression failure scores zero. NOP must score 0 and oracle 1 with healthy regressions; ten accepted trials are required. The independent mutation harness requires the missing feature and each deliberately broken solution to fail. Compilation tests exercise 100 deterministic seeds. CI additionally executes semantic tests at seeds 42, 7 and 99. Package fingerprints are checked before Harbor execution, and acceptance requires a complete set of individual feature-test logs. Mutation evidence uses pytest JUnit XML to distinguish assertion failures from infrastructure errors.
 
 ## Technical design and demonstration
 
