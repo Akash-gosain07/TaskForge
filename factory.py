@@ -1,6 +1,7 @@
 """TaskForge: deterministic Click feature contract compiler."""
 import argparse, ast, json, os, random, re, subprocess, sys, textwrap
 from pathlib import Path
+from feature_catalog import catalog as contracts, test_source
 BASE="1d038f270701498433cb432f54db89f95f07a845"
 URL="https://github.com/pallets/click.git"
 def run(args,cwd=None,check=True):
@@ -10,7 +11,7 @@ def run(args,cwd=None,check=True):
 def write(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(data,encoding="utf-8")
-def contracts(seed):
+def legacy_contracts(seed):
     r=random.Random(seed)
     sep=r.choice([",",";","|"]); n=r.choice([3,4,5]); prefix=r.choice(["app","svc","job"])
     lo,hi=r.choice([(1,9),(2,8),(3,12)])
@@ -33,9 +34,9 @@ def contracts(seed):
 def source(c):
     slug,name,rule,body,cases,mutation=c
     return "import re\nfrom .types import ParamType\n\nclass "+name+"(ParamType):\n    name = "+repr(slug)+"\n    def convert(self,value,param,ctx):\n        if not isinstance(value,str): self.fail('expected string',param,ctx)\n"+textwrap.indent(body,"        ")+"\n"
-def patch(code):
+def patch(code, module="feature_types"):
     lines=code.splitlines()
-    return "diff --git a/src/click/feature_types.py b/src/click/feature_types.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/click/feature_types.py\n@@ -0,0 +1,%d @@\n"%len(lines)+"".join("+"+x+"\n" for x in lines)
+    return f"diff --git a/src/click/{module}.py b/src/click/{module}.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/click/{module}.py\n@@ -0,0 +1,{len(lines)} @@\n"+"".join("+"+x+"\n" for x in lines)
 def tests(c):
     _,name,_,_,cases,_=c
     return f"""import click
@@ -76,7 +77,9 @@ def run(label,args):
 def reject():
     reward.write_text('0.0'); sys.exit(0)
 changed=subprocess.check_output(['git','status','--porcelain','--untracked-files=all'],cwd=root,text=True)
-if any(not x[3:].startswith('src/click/') for x in changed.splitlines()): reject()
+if subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()!='1d038f270701498433cb432f54db89f95f07a845': reject()
+if any(not x[3:].startswith('src/click/') or ' -> ' in x for x in changed.splitlines()): reject()
+if subprocess.check_output(['git','diff','--name-only','HEAD','--','tests','pyproject.toml'],cwd=root,text=True).strip(): reject()
 expected=json.loads(pathlib.Path('/tests/pass_to_pass.json').read_text())
 if not expected: sys.exit(2)
 if run('collection',[sys.executable,'-m','pytest','--collect-only','-q','tests','-p','no:cacheprovider']): sys.exit(2)
@@ -94,9 +97,9 @@ for i,node in enumerate(ids):
 reward.write_text(str(passed/len(ids)))
 """
 def package(out,c,nodes):
-    slug,name,rule,body,cases,mutation=c
+    slug,name,rule=c.slug,c.symbol,c.requirements
     d=out/slug; d.mkdir(parents=True,exist_ok=False)
-    write(d/'instruction.md',f"# Add {name} to Click\n\nImplement click.feature_types.{name}, a click.ParamType subclass in src/click/feature_types.py with no required constructor arguments.\n\n{rule}\n\nReject non-string inputs using self.fail (BadParameter). Invalid options must exit 2 with normal Click usage errors. Preserve all existing behavior. Only change src/click/; no external dependencies.\n")
+    write(d/'instruction.md',f"# Add {name} to Click\n\nImplement click.{c.module}.{name} in src/click/{c.module}.py.\n\n{rule}\n\nPreserve all existing behavior. Only change src/click/; no external dependencies.\n")
     write(d/'task.toml',f"""schema_version = "1.4"
 [metadata]
 repository = "{URL}"
@@ -123,10 +126,10 @@ RUN git clone {URL} . && git checkout --detach {BASE} && test "$(git rev-parse H
 RUN pip install --no-cache-dir pytest==8.3.5 flit_core==3.12.0 colorama==0.4.6 && pip install --no-build-isolation -e .
 ENV PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 """)
-    write(d/'solution/reference.patch',patch(source(c)))
+    write(d/'solution/reference.patch',patch(c.implementation,c.module))
     write(d/'solution/solve.sh',"#!/bin/bash\nset -euo pipefail\ncd /app\ngit apply --check /solution/reference.patch\ngit apply /solution/reference.patch\n")
-    write(d/'tests/test_feature.py',tests(c))
-    ids=[f"test_feature.py::{m}[case-{i:02d}]" for m in ("test_conversion","test_cli") for i in range(len(cases))]+["test_feature.py::test_non_string"]
+    write(d/'tests/test_feature.py',test_source(c))
+    ids=[f"test_feature.py::test_behavior[case-{i:02d}]" for i in range(len(c.scenarios))]
     write(d/'tests/fail_to_pass.json',json.dumps(ids,indent=2))
     write(d/'tests/pass_to_pass.json',json.dumps(nodes,indent=2))
     write(d/'tests/verify.py',VERIFIER)
@@ -139,13 +142,19 @@ def generate(repo,out,seed):
     if run(['git','remote','get-url','origin'],repo).stdout.strip().removesuffix('.git')!=URL.removesuffix('.git'): raise RuntimeError("Unexpected origin")
     tree=ast.parse((repo/'src/click/types.py').read_text())
     if not any(isinstance(x,ast.ClassDef) and x.name=='ParamType' for x in tree.body): raise RuntimeError("Missing extension point")
-    if (repo/'src/click/feature_types.py').exists(): raise RuntimeError("Feature module exists")
+    anchors={}
+    for p in sorted((repo/'src/click').glob('*.py')):
+        anchors[p.name]=[n.name for n in ast.parse(p.read_text()).body if isinstance(n,(ast.ClassDef,ast.FunctionDef))]
+    for c in contracts(seed):
+        if not any(c.anchor in names for names in anchors.values()): raise RuntimeError("Missing API anchor: "+c.anchor)
+        if (repo/'src/click'/f'{c.module}.py').exists() or any(c.symbol in names for names in anchors.values()): raise RuntimeError("Existing feature symbol: "+c.symbol)
     baseline=run([sys.executable,'-m','pytest','-q','tests','-p','no:cacheprovider'],repo)
     collection=run([sys.executable,'-m','pytest','--collect-only','-q','tests','-p','no:cacheprovider'],repo)
     nodes=[x for x in collection.stdout.splitlines() if x.startswith('tests/') and '::' in x]
     if not nodes: raise RuntimeError("No regression tests")
     out.mkdir(parents=True,exist_ok=False)
     write(out/'baseline.log',baseline.stdout)
+    write(out/'repository_index.json',json.dumps(anchors,indent=2))
     for c in contracts(seed): package(out,c,nodes)
     write(out/'manifest.json',json.dumps(dict(base_commit=BASE,seed=seed,regression_count=len(nodes),status="Harbor validation pending"),indent=2))
 def validate(out,evidence):
