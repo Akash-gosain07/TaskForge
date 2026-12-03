@@ -24,7 +24,7 @@ def main():
                 failures=[x.attrib['name'] for x in cases if x.find('failure') is not None]
                 errors=[x.attrib['name'] for x in cases if x.find('error') is not None]
                 details[mode]=dict(total=len(cases),failures=failures,errors=errors)
-                write(out/c.slug/(mode+'.xml'),xml.read_text())
+                shutil.copyfile(xml,out/c.slug/(mode+'.xml'))
             expected=len(c.scenarios)+(c.slug=='delimited')
             accepted=all(v==(0 if k=='oracle' else 1) for k,v in codes.items()) and all(x['total']==expected and not x['errors'] and (len(x['failures'])==expected if k=='nop' else len(x['failures'])==0 if k=='oracle' else bool(x['failures'])) for k,x in details.items())
             rows.append(dict(task=c.slug,feature_count=expected,seed=a.seed,exit_codes=codes,details=details,accepted=accepted))
