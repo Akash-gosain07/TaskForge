@@ -10,7 +10,7 @@ def run(args,cwd=None,check=True):
     return p
 def write(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
-    path.write_text(data,encoding="utf-8")
+    path.write_text(data,encoding="utf-8",newline="\n")
 def patch(code, module="feature_types"):
     lines=code.splitlines()
     return f"diff --git a/src/click/{module}.py b/src/click/{module}.py\nnew file mode 100644\n--- /dev/null\n+++ b/src/click/{module}.py\n@@ -0,0 +1,{len(lines)} @@\n"+"".join("+"+x+"\n" for x in lines)
@@ -85,23 +85,28 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
     write(d/'tests/test.sh',"#!/bin/bash\nset -euo pipefail\npython /tests/verify.py\n")
     for f in (d/'solution/solve.sh',d/'tests/test.sh'): f.chmod(0o755)
 def fingerprints(directory):
-    return {str(p.relative_to(directory)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(directory.rglob('*')) if p.is_file() and p.name!='manifest.json'}
+    return {p.relative_to(directory).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(directory.rglob('*')) if p.is_file() and p.name!='manifest.json'}
 def generate(repo,out,seed):
     repo=repo.resolve(); out=out.resolve()
     if repo==out or repo in out.parents: raise RuntimeError("Output must be outside baseline")
-    if run(['git','rev-parse','HEAD'],repo).stdout.strip()!=BASE or run(['git','status','--porcelain'],repo).stdout.strip(): raise RuntimeError("Clean pinned baseline required")
+    if run(['git','rev-parse','HEAD'],repo).stdout.strip()!=BASE or run(['git','--no-optional-locks','status','--porcelain'],repo).stdout.strip(): raise RuntimeError("Clean pinned baseline required")
     if run(['git','remote','get-url','origin'],repo).stdout.strip().removesuffix('.git')!=URL.removesuffix('.git'): raise RuntimeError("Unexpected origin")
-    tree=ast.parse((repo/'src/click/types.py').read_text())
+    tree=ast.parse((repo/'src/click/types.py').read_text(encoding='utf-8'))
     if not any(isinstance(x,ast.ClassDef) and x.name=='ParamType' for x in tree.body): raise RuntimeError("Missing extension point")
     anchors={}
     for p in sorted((repo/'src/click').glob('*.py')):
-        anchors[p.name]=[n.name for n in ast.parse(p.read_text()).body if isinstance(n,(ast.ClassDef,ast.FunctionDef))]
+        anchors[p.name]=[n.name for n in ast.parse(p.read_text(encoding='utf-8')).body if isinstance(n,(ast.ClassDef,ast.FunctionDef))]
     for c in contracts(seed):
         if not any(c.anchor in names for names in anchors.values()): raise RuntimeError("Missing API anchor: "+c.anchor)
         if (repo/'src/click'/f'{c.module}.py').exists() or any(c.symbol in names for names in anchors.values()): raise RuntimeError("Existing feature symbol: "+c.symbol)
     baseline=run([sys.executable,'-m','pytest','-q','tests','-p','no:cacheprovider'],repo)
     collection=run([sys.executable,'-m','pytest','--collect-only','-q','tests','-p','no:cacheprovider'],repo)
-    nodes=[x for x in collection.stdout.splitlines() if x.startswith('tests/') and '::' in x]
+    nodes=[]
+    for line in collection.stdout.splitlines():
+        filename, separator, test_id=line.partition('::')
+        filename=filename.replace('\\','/')
+        if separator and filename.startswith('tests/'):
+            nodes.append(filename+separator+test_id)
     if not nodes: raise RuntimeError("No regression tests")
     out.mkdir(parents=True,exist_ok=False)
     write(out/'baseline.log',baseline.stdout)
