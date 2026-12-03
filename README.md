@@ -46,4 +46,11 @@ A clean pinned baseline is required; baseline pytest must pass. Every task is bu
 
 ## Technical design and demonstration
 
-See [design notes](docs/DESIGN.md) and [demo walkthrough](docs/DEMO.md). ChatGPT assisted development; the generation runtime is deterministic Python, with no external model calls or API keys. The verifier is not a hardened security sandbox against malicious agents; it protects ordinary regression integrity.
+See [design notes](docs/DESIGN.md) and [demo walkthrough](docs/DEMO.md) for architecture, implementation details and execution instructions. TaskForge uses a deterministic Python generation engine without external model calls or API keys at runtime. The verifier protects ordinary regression integrity; it is not a hardened security sandbox against malicious agents.
+
+## Project ownership and development tools
+
+**Project owner and sole participant:** Akash Kumar Gosain  
+**Team:** TaskForge
+
+**Development tool disclosure:** OpenAI ChatGPT (AI-assisted development, permitted under the hackathon guidelines).
