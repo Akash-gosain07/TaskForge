@@ -24,12 +24,16 @@ def main():
     def e(v):return html.escape(str(v))
     def trial(v):return 'Not available' if not v else e(v.get('rewards'))+(' / PASS' if v.get('accepted') else ' / FAIL')
     body=''.join(f"<tr><td>{e(x['task'])}</td><td>{x['checks']}</td><td>{trial(x['nop'])}</td><td>{trial(x['oracle'])}</td><td>{x['mutants_detected']}/{x['mutants_total']}</td></tr>" for x in data)
-    status='VALIDATED' if accepted==10 and len(rows)==10 and len(dirs)==5 and all(x['mutants_total']>0 and x['mutants_detected']==x['mutants_total'] for x in data) else 'INCOMPLETE / FAILED'
+    status='INCOMPLETE / FAILED'
+    if accepted==10 and len(rows)==10 and len(dirs)==5 and all(x['mutants_total']>0 and x['mutants_detected']==x['mutants_total'] for x in data):
+        status='VALIDATED'
+    elif m and not rows:
+        status='HARBOR VALIDATION PENDING'
     cards=''.join(f'<article><small>{e(k)}</small><strong>{e(v)}</strong></article>' for k,v in [('Task packages',len(dirs)),('Accepted Harbor trials',f'{accepted}/10'),('Regression nodes',m.get('regression_count','Unavailable')),('Feature checks',sum(x['checks'] for x in data))])
     doc=f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TaskForge | Evidence</title><style>
 :root{{color-scheme:dark;font:16px system-ui;background:#0b1220;color:#e7edf6}}body{{max-width:1120px;margin:auto;padding:40px 24px}}h1{{font-size:44px;letter-spacing:-2px;margin:15px 0}}small,p{{color:#a9b9ce}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:30px 0}}article,section{{background:#142035;border:1px solid #314158;border-radius:14px;padding:22px}}strong{{display:block;font-size:32px;margin-top:8px}}table{{border-collapse:collapse;width:100%;text-align:left}}td,th{{padding:14px;border-bottom:1px solid #314158}}.scroll{{overflow-x:auto}}a{{color:#8ed9cb}}code{{overflow-wrap:anywhere}}input{{padding:10px;background:#0b1220;color:white;border:1px solid #52627a;border-radius:6px}}</style>
 <small>TASKFORGE / BENCHMARK CONTROL CENTER</small><h1>Validation evidence</h1><p>{status} · Seed {e(m.get('seed','Unavailable'))}</p><p>Baseline <code>{e(m.get('base_commit','Unavailable'))}</code></p><div class="grid">{cards}</div><section><h2>Task-level matrix</h2><label>Filter tasks <input id="filter" placeholder="Search task name"></label><div class="scroll"><table><thead><tr><th>Task</th><th>Checks</th><th>NOP reward</th><th>Oracle reward</th><th>Mutations killed</th></tr></thead><tbody>{body}</tbody></table></div></section><p>Generated from execution artifacts. Missing evidence is never treated as success. <a href="summary.json">Machine-readable summary</a>.</p><script>document.getElementById('filter').addEventListener('input',e=>document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase())));</script></html>"""
-    (out/'index.html').write_text(doc)
+    (out/'index.html').write_text(doc,encoding='utf-8')
     files=[p for d in dirs for p in d.rglob('*') if p.is_file()]
-    (out/'checksums.json').write_text(json.dumps({str(p.relative_to(tasks)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)},indent=2))
+    (out/'checksums.json').write_text(json.dumps({p.relative_to(tasks).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)},indent=2))
 if __name__=='__main__':main()
