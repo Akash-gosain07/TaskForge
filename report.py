@@ -33,6 +33,32 @@ def main():
     doc=f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TaskForge | Evidence</title><style>
 :root{{color-scheme:dark;font:16px system-ui;background:#0b1220;color:#e7edf6}}body{{max-width:1120px;margin:auto;padding:40px 24px}}h1{{font-size:44px;letter-spacing:-2px;margin:15px 0}}small,p{{color:#a9b9ce}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:30px 0}}article,section{{background:#142035;border:1px solid #314158;border-radius:14px;padding:22px}}strong{{display:block;font-size:32px;margin-top:8px}}table{{border-collapse:collapse;width:100%;text-align:left}}td,th{{padding:14px;border-bottom:1px solid #314158}}.scroll{{overflow-x:auto}}a{{color:#8ed9cb}}code{{overflow-wrap:anywhere}}input{{padding:10px;background:#0b1220;color:white;border:1px solid #52627a;border-radius:6px}}</style>
 <small>TASKFORGE / BENCHMARK CONTROL CENTER</small><h1>Validation evidence</h1><p>{status} · Seed {e(m.get('seed','Unavailable'))}</p><p>Baseline <code>{e(m.get('base_commit','Unavailable'))}</code></p><div class="grid">{cards}</div><section><h2>Task-level matrix</h2><label>Filter tasks <input id="filter" placeholder="Search task name"></label><div class="scroll"><table><thead><tr><th>Task</th><th>Checks</th><th>NOP reward</th><th>Oracle reward</th><th>Mutations killed</th></tr></thead><tbody>{body}</tbody></table></div></section><p>Generated from execution artifacts. Missing evidence is never treated as success. <a href="summary.json">Machine-readable summary</a>.</p><script>document.getElementById('filter').addEventListener('input',e=>document.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(e.target.value.toLowerCase())));</script></html>"""
+    def panel(title, content):
+        return f'<details><summary>{e(title)}</summary><pre>{e(content)}</pre></details>'
+
+    explorer = []
+    for directory in dirs:
+        panels = []
+        for title, relative in [('Instructions', 'instruction.md'), ('Reference patch', 'solution/reference.patch'), ('Feature tests', 'tests/test_feature.py')]:
+            source = directory / relative
+            panels.append(panel(title, source.read_text(encoding='utf-8') if source.is_file() else 'Artifact unavailable'))
+        for agent in ('nop', 'oracle'):
+            record = lookup.get((directory.name, agent))
+            panels.append(panel(f'Harbor · {agent}', json.dumps(record, indent=2) if record else 'Trial unavailable'))
+            log = pathlib.Path(a.evidence) / directory.name / (agent + '.log')
+            if log.is_file():
+                panels.append(panel(f'{agent} execution log', log.read_text(encoding='utf-8', errors='replace')))
+        mutation = mutations.get(directory.name)
+        panels.append(panel('Mutation lab · recorded outcomes', json.dumps(mutation, indent=2) if mutation else 'Mutation evidence unavailable'))
+        explorer.append(f'<article><h3>{e(directory.name)}</h3>{"".join(panels)}</article>')
+    styles = """<style>body{padding:clamp(16px,4vw,48px);line-height:1.5}h1{font-size:clamp(34px,6vw,64px)}
+    summary{cursor:pointer;padding:12px 0;color:#a4ead9}details+details{border-top:1px solid #314158}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,monospace}
+    :focus-visible{outline:3px solid #ffdb79;outline-offset:3px}#explorer article{margin:12px 0}
+    h3{font-size:1.35rem;margin:0 0 8px}nav{display:flex;gap:1.5em;flex-wrap:wrap;margin:1em 0}
+    @media(max-width:500px){section,article{padding:14px}input{max-width:90%}}</style>"""
+    doc = doc.replace('</style>', '</style>' + styles, 1).replace('<div class="grid">', '<nav aria-label="Evidence navigation"><a href="#matrix">Validation</a><a href="#explorer">Task explorer</a><a href="checksums.json" download>Export checksums</a></nav><div class="grid">', 1)
+    doc = doc.replace('<h2>Task-level matrix', '<h2 id="matrix">Task-level matrix').replace('<script>', '<section id="explorer"><h2>Task explorer</h2>' + ''.join(explorer) + '</section><script>', 1)
     (out/'index.html').write_text(doc,encoding='utf-8')
     files=[p for d in dirs for p in d.rglob('*') if p.is_file()]
     (out/'checksums.json').write_text(json.dumps({p.relative_to(tasks).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)},indent=2))
