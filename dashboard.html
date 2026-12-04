@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskForge · Validation report</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#202b26;font:16px/1.5 "Segoe UI",sans-serif}
+header{background:#173c32;color:white}header>div,main{max-width:1160px;margin:auto;padding:0 clamp(18px,5vw,64px)}
+header>div,nav,.bar,.meta,footer{display:flex;align-items:center;gap:1.4rem;flex-wrap:wrap}
+header>div{justify-content:space-between;min-height:68px;padding-block:12px}.brand{font-size:22px;font-weight:700;letter-spacing:-1px}.mark{display:inline-block;width:18px;height:18px;border:5px double #d9eab1;transform:rotate(-12deg);margin-right:10px}
+a{color:inherit;text-underline-offset:4px}nav a{font-size:14px}main{padding-bottom:36px}
+.intro{padding:clamp(30px,5vw,62px) 0 24px}.meta{font:13px Consolas,monospace;color:#46554d;gap:1rem}.state{background:#e1e8d5;padding:4px 9px;color:#253d2b}
+h1,h2{font-family:Georgia,serif;font-weight:400;letter-spacing:-.045em}h1{font-size:clamp(44px,7vw,86px);line-height:1;margin:16px 0}h2{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0}
+.baseline{font:13px Consolas,monospace;overflow-wrap:anywhere;color:#58655c}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid #819087;padding:20px 0}
+.stats article{padding-inline:20px;border-left:1px solid #c0c7bc}.stats article:first-child{padding-left:0;border:0}.stats small{display:block;color:#46554d}.stats strong{font:36px/1.3 Georgia,serif;font-variant-numeric:tabular-nums}
+section{margin-top:38px}.bar{justify-content:space-between;margin-bottom:18px}input,select{max-width:100%;background:#fffefa;border:1px solid #87958c;padding:9px;color:inherit;font:inherit}label{font-size:14px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:14px}th{color:#43534a;background:#e6e9de;font-weight:600}td,th{padding:10px 14px;border-bottom:1px solid #cbd0c5}td:first-child{font-weight:600}td:not(:first-child){font-variant-numeric:tabular-nums}
+#explorer{border-top:2px solid #223e31;padding-top:24px}#explorer article{background:#fffefa;border:1px solid #c2cabe;padding:clamp(14px,3vw,30px)}
+h3{font:600 22px Consolas,monospace;margin:0 0 18px}summary{cursor:pointer;padding:12px 0;font-weight:600}details{border-top:1px solid #d1d6ce}pre{background:#f0f2eb;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 Consolas,monospace}
+footer{margin-top:24px;font-size:14px}:focus-visible{outline:3px solid #a44914;outline-offset:3px}
+@media(max-width:650px){.stats{grid-template-columns:1fr 1fr;gap:16px}.stats article:nth-child(odd){border:0;padding:0}.stats strong{font-size:30px}nav{gap:14px}.bar{align-items:flex-start}.baseline{line-height:1.5}}
+</style></head><body><header><div><span class="brand"><i class="mark"></i>TaskForge</span><nav aria-label="Report sections"><a href="#validation">Validation</a><a href="#explorer">Task explorer</a><a href="#exports">Exports</a></nav></div></header>
+<main><div class="intro"><div class="meta"><span class="state">$status</span><span>Recorded run · Seed $seed</span></div><h1>Validation report</h1><div class="baseline">Click baseline · $baseline</div></div>
+<div class="stats">$cards</div><section id="validation"><div class="bar"><h2>Trial results</h2><label>Find task <input id="filter" type="search" placeholder="Task name"></label></div>
+<div class="scroll" tabindex="0" aria-label="Scrollable trial results"><table><thead><tr><th>Task</th><th>Checks</th><th>NOP reward</th><th>Oracle reward</th><th>Mutations killed</th></tr></thead><tbody>$rows</tbody></table></div><p hidden id="empty" role="status">No tasks match your search.</p></section>
+<section id="explorer"><div class="bar"><h2>Task explorer</h2><label>Inspect task <select id="task">$options</select></label></div>$explorer</section>
+<footer id="exports"><strong>Evidence exports</strong><a href="summary.json" download>Run summary</a><a href="checksums.json" download>File checksums</a></footer></main>
+<script>
+const picker=document.querySelector('#task');
+function inspect(){document.querySelectorAll('#explorer article').forEach(article=>article.hidden=article.id!==picker.value)}
+picker.addEventListener('change',inspect);inspect();
+const rows=Array.from(document.querySelectorAll('tbody tr'));
+for(const row of rows){
+ const cell=row.cells[0],name=cell.textContent,link=document.createElement('a');
+ link.href='#explorer';link.textContent=name;link.onclick=()=>{picker.value='task-'+name;inspect();picker.focus()};cell.replaceChildren(link);
+}
+document.querySelector('#filter').addEventListener('input',event=>{
+ const term=event.target.value.trim().toLowerCase();
+ rows.forEach(row=>row.hidden=!row.cells[0].textContent.toLowerCase().includes(term));
+ document.querySelector('#empty').hidden=rows.some(row=>!row.hidden);
+});
+</script></body></html>
