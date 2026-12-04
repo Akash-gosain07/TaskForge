@@ -86,6 +86,29 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
     for f in (d/'solution/solve.sh',d/'tests/test.sh'): f.chmod(0o755)
 def fingerprints(directory):
     return {p.relative_to(directory).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(directory.rglob('*')) if p.is_file() and p.name!='manifest.json'}
+def discover(source, catalog):
+    candidates = []
+    symbols = set()
+    modules = {path.stem for path in source.glob('*.py')}
+    for path in sorted(source.glob('*.py')):
+        for node in ast.parse(path.read_text(encoding='utf-8')).body:
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                symbols.add(node.name)
+            if not isinstance(node, ast.ClassDef) or node.name.startswith('_'):
+                continue
+            methods = [item.name for item in node.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and not item.name.startswith('_')]
+            if methods:
+                candidates.append(dict(anchor=node.name, file=path.name, line=node.lineno, public_methods=methods))
+    ranked = sorted(candidates, key=lambda item: (-len(item['public_methods']), item['file'], item['line']))
+    selected = []
+    for contract in catalog:
+        matches = [index for index, item in enumerate(ranked, 1) if item['anchor'] == contract.anchor]
+        if not matches or contract.symbol in symbols or contract.module in modules:
+            raise ValueError('Missing extension point or existing feature: ' + contract.slug)
+        selected.append(dict(task=contract.slug, anchor=contract.anchor, rank=matches[0], scenarios=len(contract.scenarios)))
+    if len({item['anchor'] for item in selected}) < 4 or any(not item['scenarios'] for item in selected):
+        raise ValueError('Insufficient anchor diversity or behavioral coverage')
+    return dict(ranking='Public methods declared on each class, descending', candidates=ranked, selected=selected)
 def generate(repo,out,seed):
     repo=repo.resolve(); out=out.resolve()
     if repo==out or repo in out.parents: raise RuntimeError("Output must be outside baseline")
@@ -99,6 +122,7 @@ def generate(repo,out,seed):
     for c in contracts(seed):
         if not any(c.anchor in names for names in anchors.values()): raise RuntimeError("Missing API anchor: "+c.anchor)
         if (repo/'src/click'/f'{c.module}.py').exists() or any(c.symbol in names for names in anchors.values()): raise RuntimeError("Existing feature symbol: "+c.symbol)
+    discovery = discover(repo/'src/click', contracts(seed))
     baseline=run([sys.executable,'-m','pytest','-q','tests','-p','no:cacheprovider'],repo)
     collection=run([sys.executable,'-m','pytest','--collect-only','-q','tests','-p','no:cacheprovider'],repo)
     nodes=[]
@@ -110,6 +134,7 @@ def generate(repo,out,seed):
     if not nodes: raise RuntimeError("No regression tests")
     out.mkdir(parents=True,exist_ok=False)
     write(out/'baseline.log',baseline.stdout)
+    write(out/'discovery.json',json.dumps(discovery,indent=2))
     write(out/'repository_index.json',json.dumps(anchors,indent=2))
     for c in contracts(seed): package(out,c,nodes)
     write(out/'manifest.json',json.dumps(dict(base_commit=BASE,seed=seed,regression_count=len(nodes),status="Harbor validation pending",files=fingerprints(out)),indent=2))
